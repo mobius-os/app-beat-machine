@@ -451,3 +451,28 @@ test('loadBeatState propagates runtime bridge failures', async () => {
     delete globalThis.window
   }
 })
+
+test('a refused settings save fails without a blind retry, while offline saves are durable', async t => {
+  const previous = globalThis.window
+  t.after(() => {
+    if (previous === undefined) delete globalThis.window
+    else globalThis.window = previous
+  })
+  const { saveBeatSettings } = await bundle()
+  const refusal = Object.assign(new Error('refused'), { status: 413 })
+  const calls = []
+  let offline = false
+  globalThis.window = { mobius: { storage: {
+    async set() { calls.push('legacy'); return { synced: true } },
+    async durableWrite(path, body) {
+      calls.push([path, body.bpm])
+      if (!offline) throw refusal
+      return { durability: 'queued' }
+    },
+  } } }
+  await assert.rejects(saveBeatSettings('beat-machine', 'tok', { bpm: 93 }), refusal)
+  offline = true
+  const updated_at = '2026-03-01T10:00:00Z'
+  assert.equal(await saveBeatSettings('beat-machine', 'tok', { bpm: 97, updated_at }), updated_at)
+  assert.deepEqual(calls, [['settings.json', 93], ['settings.json', 97]])
+})

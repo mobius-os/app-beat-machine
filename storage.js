@@ -271,6 +271,11 @@ export async function saveBeatSettings(appId, token, data) {
     updated_at: updatedAt,
   }
   const bridge = storageBridge()
+  // Legacy set() can report a rejected write as synced.
+  if (typeof bridge?.durableWrite === 'function') {
+    await bridge.durableWrite(SETTINGS_PATH, body, { kind: 'json' })
+    return updatedAt
+  }
   if (bridge && typeof bridge.set === 'function') {
     await bridge.set(SETTINGS_PATH, body)
     return updatedAt
