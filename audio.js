@@ -140,6 +140,51 @@ export class AudioEngine {
   }
 }
 
+export const BEAT_TICK_MS = 25
+const SCHEDULE_AHEAD_SECONDS = 0.1
+
+// Keep the pattern on the audio clock even when the timer is throttled.
+export function createBeatScheduler(engine, onBeat) {
+  let beat = 0
+  let nextTime = engine.currentTime + 0.05
+  let pending = []
+
+  function tick(bpm, grid, pads) {
+    const now = engine.currentTime
+    const step = 60 / bpm / 4
+    pending = pending.filter(hit => hit.when > now)
+    // Tolerate a slightly late tick. After a long gap, jump directly to
+    // the next step instead of playing every missed hit immediately.
+    const earliest = now - BEAT_TICK_MS / 1000
+    if (nextTime < earliest) {
+      const missed = Math.ceil((earliest - nextTime) / step)
+      nextTime += missed * step
+      beat = (beat + missed) % TOTAL_BEATS
+    }
+    while (nextTime < now + SCHEDULE_AHEAD_SECONDS) {
+      for (let idx = 0; idx < PADS; idx += 1) {
+        if (!grid[idx]?.[beat] || !pads[idx]?.buffer) continue
+        const source = engine.play(idx, pads[idx].buffer, nextTime)
+        if (source && nextTime > now) pending.push({ source, when: nextTime })
+      }
+      onBeat(beat)
+      nextTime += step
+      beat = (beat + 1) % TOTAL_BEATS
+    }
+  }
+
+  function stop() {
+    // Let notes that have already started ring out, just like pad taps.
+    const now = engine.currentTime
+    for (const { source, when } of pending) {
+      if (when > now) source.stop()
+    }
+    pending = []
+  }
+
+  return { tick, stop }
+}
+
 function clamp01(value) {
   return Math.max(0, Math.min(1, Number(value) || 0))
 }
