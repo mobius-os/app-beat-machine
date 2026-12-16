@@ -41,6 +41,20 @@ export async function loadBeatState(appId, token) {
   return mergeStoredState(rawState, rawSettings)
 }
 
+// A null snapshot means local work is in progress or the listener is gone.
+// A save can start AND finish during the read, so also compare the mixer
+// revision and the identity of the last enqueued pattern write.
+export async function refreshBeatState(appId, token, snapshot, apply) {
+  const before = snapshot()
+  if (!before) return
+  const saved = await loadBeatState(appId, token)
+  const current = snapshot()
+  if (!current || current.settingsRevision !== before.settingsRevision || current.writes !== before.writes) return
+  if (saved.stateUpdatedAt !== current.stateUpdatedAt || saved.settingsUpdatedAt !== current.settingsUpdatedAt) {
+    apply(saved)
+  }
+}
+
 async function getJsonPath(appId, token, path) {
   const res = await fetch(`/api/storage/apps/${appId}/${path}`, { headers: headers(token) })
   if (res.status === 404) return null
