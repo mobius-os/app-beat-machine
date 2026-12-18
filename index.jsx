@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AudioEngine,
+  BEAT_TICK_MS,
   CUSTOM_START,
   MAX_RECORD_SECONDS,
   PADS,
   TOTAL_BEATS,
+  createBeatScheduler,
   createInitialPads,
   createRecordingBuffer,
   drawLiveWaveform,
@@ -29,8 +31,6 @@ import { Sequencer } from './ui/Sequencer.jsx'
 
 const SAVE_DEBOUNCE_MS = 800
 const GRID_SAVE_DELAY_MS = 400
-const LOOKAHEAD_MS = 25
-const SCHEDULE_AHEAD_SECONDS = 0.1
 const PAD_HOLD_MS = 520
 
 function signal(name, payload) {
@@ -42,10 +42,8 @@ export default function BeatMachine({ appId, token }) {
 
   const engineRef = useRef(null)
   const presetsLoadedRef = useRef(false)
-  const schedulerRef = useRef(null)
-  const nextBeatTimeRef = useRef(0)
-  const currentBeatRef = useRef(0)
-  const playRef = useRef(false)
+  const playbackRef = useRef(null)
+  const schedulerTimerRef = useRef(null)
 
   const [pads, setPadsState] = useState(createInitialPads)
   const padsRef = useRef(pads)
@@ -353,43 +351,25 @@ export default function BeatMachine({ appId, token }) {
     signal('app_ready', { ready_pads: activePads })
   }, [activePads, stateLoaded])
 
-  const scheduler = useCallback(() => {
-    const engine = engineRef.current
-    if (!engine?.ctx) return
-    while (nextBeatTimeRef.current < engine.currentTime + SCHEDULE_AHEAD_SECONDS) {
-      const beat = currentBeatRef.current
-      const rows = gridRef.current
-      const currentPads = padsRef.current
-      for (let idx = 0; idx < PADS; idx += 1) {
-        if (rows[idx]?.[beat] && currentPads[idx]?.buffer) {
-          engine.play(idx, currentPads[idx].buffer, nextBeatTimeRef.current)
-        }
-      }
-      setCurrentBeat(beat)
-      nextBeatTimeRef.current += 60 / bpmRef.current / 4
-      currentBeatRef.current = (currentBeatRef.current + 1) % TOTAL_BEATS
-    }
-  }, [])
-
   const stopPlayback = useCallback(() => {
-    playRef.current = false
+    window.clearTimeout(schedulerTimerRef.current)
+    playbackRef.current?.stop()
+    playbackRef.current = null
     setPlaying(false)
     setCurrentBeat(-1)
-    currentBeatRef.current = 0
     if (seqScrollRef.current) seqScrollRef.current.scrollLeft = 0
-    window.clearTimeout(schedulerRef.current)
   }, [])
 
   const startPlayback = useCallback(() => {
+    if (playbackRef.current) return
     const engine = initPresets()
-    playRef.current = true
+    const playback = createBeatScheduler(engine, setCurrentBeat)
+    playbackRef.current = playback
     setPlaying(true)
-    currentBeatRef.current = 0
-    nextBeatTimeRef.current = engine.currentTime + 0.05
     const loop = () => {
-      if (!playRef.current) return
-      scheduler()
-      schedulerRef.current = window.setTimeout(loop, LOOKAHEAD_MS)
+      if (playbackRef.current !== playback) return
+      playback.tick(bpmRef.current, gridRef.current, padsRef.current)
+      schedulerTimerRef.current = window.setTimeout(loop, BEAT_TICK_MS)
     }
     loop()
     signal('playback_started')
@@ -400,7 +380,7 @@ export default function BeatMachine({ appId, token }) {
     if (activeSteps > 0) {
       signal('pattern_played', { active_steps: activeSteps, bpm: bpmRef.current })
     }
-  }, [initPresets, scheduler])
+  }, [initPresets])
 
   const cleanupRecording = useCallback((cancelSession = true) => {
     recordIntentRef.current = null
@@ -686,7 +666,9 @@ export default function BeatMachine({ appId, token }) {
   }, [])
 
   useEffect(() => () => {
-    window.clearTimeout(schedulerRef.current)
+    window.clearTimeout(schedulerTimerRef.current)
+    playbackRef.current?.stop()
+    playbackRef.current = null
     window.clearTimeout(saveTimerRef.current)
     window.clearTimeout(showToast.timer)
     window.clearTimeout(padGestureRef.current?.timer)
