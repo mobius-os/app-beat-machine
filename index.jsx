@@ -18,6 +18,7 @@ import {
 import {
   createEmptyGrid,
   loadBeatState,
+  refreshBeatState,
   saveBeatSettings,
   updateBeatState,
   useOnline,
@@ -269,9 +270,9 @@ export default function BeatMachine({ appId, token }) {
     if (!stateLoaded) return undefined
     let alive = true
     let refreshing = false
-    const refreshFromServer = async () => {
+    const snapshot = () => {
       if (
-        refreshing ||
+        !alive ||
         isRecordingRef.current ||
         recordingSessionRef.current !== null ||
         recordIntentRef.current !== null ||
@@ -279,19 +280,19 @@ export default function BeatMachine({ appId, token }) {
         pendingStateWritesRef.current > 0 ||
         pendingGridTapsRef.current.length > 0 ||
         settingsDirtyRef.current
-      ) return
+      ) return null
+      return {
+        settingsRevision: settingsRevisionRef.current,
+        writes: persistChainRef.current,
+        stateUpdatedAt: currentStateUpdatedAtRef.current,
+        settingsUpdatedAt: currentSettingsUpdatedAtRef.current,
+      }
+    }
+    const refreshFromServer = async () => {
+      if (refreshing) return
       refreshing = true
       try {
-        const saved = await loadBeatState(appId, token)
-        if (
-          alive &&
-          (
-            saved.stateUpdatedAt !== currentStateUpdatedAtRef.current ||
-            saved.settingsUpdatedAt !== currentSettingsUpdatedAtRef.current
-          )
-        ) {
-          applySavedState(saved)
-        }
+        await refreshBeatState(appId, token, snapshot, applySavedState)
       } catch (err) {
         signal('error', { operation: 'refresh_state', message: String(err?.message || err) })
       } finally {

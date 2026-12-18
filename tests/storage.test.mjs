@@ -476,3 +476,49 @@ test('a refused settings save fails without a blind retry, while offline saves a
   assert.equal(await saveBeatSettings('beat-machine', 'tok', { bpm: 97, updated_at }), updated_at)
   assert.deepEqual(calls, [['settings.json', 93], ['settings.json', 97]])
 })
+
+async function delayedRefresh(t) {
+  let finish
+  const state = new Promise(resolve => { finish = resolve })
+  globalThis.window = { mobius: { storage: {
+    get: path => path === 'state.json' ? state : null,
+  } } }
+  t.after(() => { delete globalThis.window })
+  const { refreshBeatState } = await bundle()
+  const applied = []
+  const local = { settingsRevision: 0, writes: Promise.resolve(), stateUpdatedAt: null, settingsUpdatedAt: null }
+  let busy = false
+  const pending = refreshBeatState('beat-machine', 'tok', () => busy ? null : { ...local }, saved => applied.push(saved))
+  return {
+    local,
+    block() { busy = true },
+    async complete() {
+      finish({ updated_at: '2026-03-01T10:00:00Z', bpm: 96 })
+      await pending
+      return applied.map(saved => saved.bpm)
+    },
+  }
+}
+
+test('a refresh cannot replace a grid tap or recording in progress', async t => {
+  const read = await delayedRefresh(t)
+  read.block()
+  assert.deepEqual(await read.complete(), [])
+})
+
+test('a settings edit saved during a refresh wins over the older read', async t => {
+  const read = await delayedRefresh(t)
+  read.local.settingsRevision++
+  assert.deepEqual(await read.complete(), [])
+})
+
+test('a state write that has already settled still supersedes an older read', async t => {
+  const read = await delayedRefresh(t)
+  read.local.writes = Promise.resolve()
+  assert.deepEqual(await read.complete(), [])
+})
+
+test('a clean refresh can still apply changes from another device', async t => {
+  const read = await delayedRefresh(t)
+  assert.deepEqual(await read.complete(), [96])
+})
