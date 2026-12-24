@@ -66,7 +66,7 @@ export function Sequencer({
       <div style={S.transport}>
         <button
           type="button"
-          style={{ ...S.transportBtn, background: playing ? 'var(--danger)' : 'var(--accent-hover, var(--accent))' }}
+          style={{ ...S.transportBtn, ...(playing ? S.transportStop : S.transportPlay) }}
           onClick={onTogglePlay}
           aria-pressed={playing}
         >
