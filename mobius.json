@@ -45,5 +45,28 @@
     "ui/Header.jsx",
     "ui/PadBanks.jsx",
     "ui/Sequencer.jsx"
-  ]
+  ],
+  "store": {
+    "category": "audio",
+    "tagline": "Make beats with 32 steps and your own sounds.",
+    "description": "A native Möbius 32-step sequencer with drum-kit voices, custom recordings, BPM control, and simple effects.",
+    "keywords": [
+      "beats",
+      "sequencer",
+      "step sequencer",
+      "patterns",
+      "music",
+      "audio",
+      "recording",
+      "effects"
+    ],
+    "hero": "static/store/beat-machine-hero.webp",
+    "screenshots": [
+      {
+        "src": "static/store/beat-machine-screen.webp",
+        "alt": "Standalone Beat Machine app screen",
+        "label": "Shape rhythms on a tactile 32-step grid."
+      }
+    ]
+  }
 }
