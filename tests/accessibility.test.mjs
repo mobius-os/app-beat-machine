@@ -17,6 +17,9 @@ test('dense sequencer and range controls keep practical touch targets', () => {
 test('sequencer groups expose valid ARIA and filled actions keep AA contrast', () => {
   assert.match(sequencer, /role="group"/)
   assert.doesNotMatch(sequencer, /role="row"/)
-  assert.match(sequencer, /var\(--accent-hover, var\(--accent\)\)/)
+  // Each fill brings its own readable foreground.
+  assert.match(sequencer, /playing \? S\.transportStop : S\.transportPlay/)
+  assert.match(styles, /transportPlay:\s*\{[^}]*background: 'var\(--btn-fill, var\(--surface-2\)\)',\s*color: 'var\(--text\)'/)
+  assert.match(styles, /transportStop:\s*\{[^}]*background: 'var\(--danger-fill, var\(--danger\)\)',\s*color: 'var\(--accent-fg\)'/)
   assert.match(styles, /emptyHint:\s*\{[\s\S]*opacity:\s*1/)
 })
